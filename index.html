@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Edzésterv-készítő – Teljes (PDF, értesítés, export/import, grafikon)</title>
+  <meta name="theme-color" content="#0d1117">
+  <style>
+    :root{
+      --bg:#0d1117; --card:#161b22; --muted:#30363d; --accent:#238636; --text:#e6edf3;
+      --light-bg:#f7faf9; --light-card:#ffffff; --light-text:#0b1220; --light-accent:#1b8a4a;
+    }
+    html[data-theme="dark"]{background:var(--bg); color:var(--text)}
+    html[data-theme="light"]{background:var(--light-bg); color:var(--light-text)}
+    body{font-family:Inter, system-ui, Arial; margin:0; padding:0; background:inherit; color:inherit}
+    header{background:var(--card); padding:16px 18px; border-bottom:1px solid var(--muted)}
+    .container{max-width:1100px; margin:18px auto; padding:0 16px}
+    h1{margin:0;color:inherit;font-size:20px}
+    .grid{display:grid; grid-template-columns:1fr 380px; gap:18px}
+    @media(max-width:900px){ .grid{grid-template-columns:1fr} }
+    .card{background:var(--card); padding:12px; border-radius:10px; border:1px solid var(--muted); color:inherit}
+    html[data-theme="light"] .card{background:var(--light-card); border-color:#dfe7e2}
+    label{display:block; margin-top:8px; font-size:13px}
+    input, textarea, select{width:100%; padding:8px; margin-top:6px; border-radius:8px; box-sizing:border-box; border:1px solid var(--muted); background:transparent; color:inherit}
+    html[data-theme="light"] input, html[data-theme="light"] textarea{background:#fff; color:var(--light-text)}
+    button{background:var(--accent); color:white; border:0; padding:8px 12px; border-radius:8px; cursor:pointer}
+    .ghost{background:transparent; border:1px solid var(--muted); color:inherit}
+    .danger{background:#da3633}
+    .row{display:flex; gap:8px}
+    .list{max-height:360px; overflow:auto; margin-top:10px}
+    .plan-item{display:flex; justify-content:space-between; align-items:center; padding:10px; border-radius:8px; border:1px solid var(--muted); margin-bottom:8px}
+    .ex-row{display:grid; grid-template-columns:1fr 56px 56px 56px 36px; gap:8px; margin-top:8px; align-items:center}
+    .muted-small{color:#9fbfa8; font-size:13px}
+    .diagram{background:#21262d; padding:12px; border-radius:8px; border:1px solid var(--muted); margin-top:10px}
+    canvas{width:100%!important; height:220px!important}
+    .topbar{display:flex; justify-content:space-between; gap:8px; align-items:center}
+    .small{font-size:13px}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container topbar">
+      <h1>Edzésterv-készítő — FULL</h1>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="themeToggle" class="ghost small">Téma: Sötét</button>
+        <button id="installBtn" class="ghost small" style="display:none">Telepítés</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="mainView" class="grid">
+      <!-- Editor -->
+      <section class="card">
+        <h2>Új / Szerkesztett edzésterv</h2>
+        <label>Név<input id="planName" placeholder="Pl. Erőedzés 8 hét"></label>
+        <label>Leírás<textarea id="planDesc" rows="2" placeholder="Pl. 4 nap: mell/hát/láb/kar"></textarea></label>
+
+        <div style="margin-top:8px">
+          <button id="addExercise">+ Gyakorlat</button>
+          <button id="clearExercises" class="ghost">Összes törlése</button>
+          <button id="exportPlanPDF" class="ghost" style="margin-left:8px">PDF export</button>
+        </div>
+
+        <div id="exList"></div>
+
+        <div style="margin-top:10px">
+          <button id="savePlan">Mentés</button>
+          <button id="newPlan" class="ghost">Új</button>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid var(--muted)">
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="exportAllJSON" class="ghost small">Export (JSON)</button>
+          <label class="ghost small" style="padding:6px;border-radius:6px;cursor:pointer">
+            Import (JSON)<input id="importFile" type="file" accept=".json" style="display:none">
+          </label>
+          <button id="clearAll" class="danger small">Összes adat törlése</button>
+        </div>
+      </section>
+
+      <!-- Sidebar -->
+      <aside class="card">
+        <h3>Mentett tervek</h3>
+        <div id="plansList" class="list"></div>
+
+        <hr style="margin:10px 0;border:none;border-top:1px solid var(--muted)">
+
+        <h3>Kalória</h3>
+        <label>Most mennyi kcal?
+          <div class="row">
+            <input id="kcalVal" type="number" placeholder="pl. 350">
+            <button id="addKcal">Hozzáad</button>
+          </div>
+        </label>
+        <p id="kcalToday" class="muted-small"></p>
+
+        <div style="margin-top:10px" class="chartbox">
+          <h4 class="small">Napi kalória (utolsó 14 nap)</h4>
+          <canvas id="kcalChart"></canvas>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="exportKcalCSV" class="ghost small">Export CSV</button>
+          </div>
+        </div>
+
+        <hr style="margin:10px 0;border:none;border-top:1px solid var(--muted)">
+
+        <h3>Testsúly</h3>
+        <label>Értesítő idő (napi)
+          <div class="row">
+            <input id="weightTime" type="time">
+            <button id="saveWeightTime" class="ghost small">Mentés</button>
+          </div>
+        </label>
+
+        <label>Mostani súly (kg)
+          <div class="row">
+            <input id="weightVal" type="number" placeholder="78.5">
+            <button id="saveWeight">Rögzít</button>
+          </div>
+        </label>
+
+        <div style="margin-top:8px">
+          <h4 class="small">Súlynapló</h4>
+          <div id="weightList" class="list" style="max-height:160px"></div>
+          <div style="margin-top:8px">
+            <h4 class="small">Súly grafikon</h4>
+            <canvas id="weightChart"></canvas>
+            <button id="exportWeightCSV" class="ghost small" style="margin-top:8px">Export CSV</button>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+
+    <!-- Detail -->
+    <div id="detailCard" class="card" style="display:none;margin-top:12px">
+      <button id="backBtn" class="ghost small">← Vissza</button>
+      <h2 id="detailTitle"></h2>
+      <p id="detailDesc" class="muted-small"></p>
+      <div id="detailExercises"></div>
+      <div style="margin-top:8px">
+        <button id="detailExportPDF" class="ghost">Export PDF</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+/* ===============================
+   ADATOK / LOCALSTORAGE KULCSOK
+   =============================== */
+const KEY_PLANS = 'wt_plans_v2';
+const KEY_KCAL = 'wt_kcal_v2';
+const KEY_WEIGHT = 'wt_weight_v2';
+const KEY_WTIME = 'wt_wtime_v2';
+const KEY_THEME = 'wt_theme_v1';
+
+let plans = JSON.parse(localStorage.getItem(KEY_PLANS) || '[]');
+let kcalLog = JSON.parse(localStorage.getItem(KEY_KCAL) || '[]'); // [{amount,dateStr}]
+let weightLog = JSON.parse(localStorage.getItem(KEY_WEIGHT) || '[]'); // [{value,datetime}]
+let weightTime = localStorage.getItem(KEY_WTIME) || '';
+let editingId = null;
+
+/* ========= THEME ========= */
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  localStorage.setItem(KEY_THEME, t);
+  document.getElementById('themeToggle').textContent = 'Téma: ' + (t==='dark'?'Sötét':'Világos');
+}
+const savedTheme = localStorage.getItem(KEY_THEME) || 'dark';
+applyTheme(savedTheme);
+document.getElementById('themeToggle').onclick = ()=> applyTheme((document.documentElement.getAttribute('data-theme')==='dark') ? 'light' : 'dark');
+
+/* ========= HELPERS ========= */
+function uid(){ return 'p_' + Math.random().toString(36).slice(2,9); }
+function today(){ return new Date().toLocaleDateString(); }
+function saveAll(){ localStorage.setItem(KEY_PLANS, JSON.stringify(plans)); }
+function saveKcal(){ localStorage.setItem(KEY_KCAL, JSON.stringify(kcalLog)); }
+function saveWeight(){ localStorage.setItem(KEY_WEIGHT, JSON.stringify(weightLog)); }
+function saveWeightTime(){ localStorage.setItem(KEY_WTIME, weightTime); }
+
+function escapeHtml(s){ return s? String(s).replaceAll('&','&amp;').replaceAll('<','&lt;') : ''; }
+
+/* ========= DOM NODOK ========= */
+const exList = document.getElementById('exList');
+const plansList = document.getElementById('plansList');
+const kcalVal = document.getElementById('kcalVal');
+const addKcalBtn = document.getElementById('addKcal');
+const kcalToday = document.getElementById('kcalToday');
+const kcalChartCtx = document.getElementById('kcalChart');
+const weightTimeInput = document.getElementById('weightTime');
+const saveWeightTimeBtn = document.getElementById('saveWeightTime');
+const weightVal = document.getElementById('weightVal');
+const saveWeightBtn = document.getElementById('saveWeight');
+const weightList = document.getElementById('weightList');
+const planName = document.getElementById('planName');
+const planDesc = document.getElementById('planDesc');
+const addExerciseBtn = document.getElementById('addExercise');
+const clearExercises = document.getElementById('clearExercises');
+const savePlanBtn = document.getElementById('savePlan');
+const newPlanBtn = document.getElementById('newPlan');
+const exportPlanPDFBtn = document.getElementById('exportPlanPDF');
+const exportAllJSONBtn = document.getElementById('exportAllJSON');
+const importFileInput = document.getElementById('importFile');
+const clearAllBtn = document.getElementById('clearAll');
+
+const kcalChartCanvas = document.getElementById('kcalChart');
+const weightChartCanvas = document.getElementById('weightChart');
+
+const detailCard = document.getElementById('detailCard');
+const backBtn = document.getElementById('backBtn');
+const detailTitle = document.getElementById('detailTitle');
+const detailDesc = document.getElementById('detailDesc');
+const detailExercises = document.getElementById('detailExercises');
+const detailExportPDF = document.getElementById('detailExportPDF');
+
+const installBtn = document.getElementById('installBtn');
+
+/* ========= RENDER PLANS ========= */
+function renderPlans(){
+  plansList.innerHTML = '';
+  if(plans.length===0){ plansList.innerHTML = '<p class="muted-small">Nincs mentett terv.</p>'; return; }
+  plans.slice().reverse().forEach(p=>{
+    const item = document.createElement('div'); item.className='plan-item';
+    const left = document.createElement('div'); left.innerHTML = `<strong>${escapeHtml(p.name)}</strong><div class="muted-small">${(p.exercises||[]).length} gyakorlat</div>`;
+    const right = document.createElement('div');
+    const openBtn = document.createElement('button'); openBtn.textContent='Megnyit';
+    openBtn.onclick = ()=>openDetail(p.id);
+    const editBtn = document.createElement('button'); editBtn.textContent='Szerk.'; editBtn.className='ghost'; editBtn.style.marginLeft='8px';
+    editBtn.onclick = ()=>loadToEditor(p.id);
+    const delBtn = document.createElement('button'); delBtn.textContent='Törlés'; delBtn.className='danger'; delBtn.style.marginLeft='8px';
+    delBtn.onclick = ()=>{ if(confirm('Biztos törlöd?')){ plans = plans.filter(x=>x.id!==p.id); saveAll(); renderPlans(); } };
+    right.appendChild(openBtn); right.appendChild(editBtn); right.appendChild(delBtn);
+    item.appendChild(left); item.appendChild(right);
+    plansList.appendChild(item);
+  });
+}
+
+/* ========= EXERCISE ROWS ========= */
+function addExerciseRow(ex={}){
+  const r = document.createElement('div'); r.className='ex-row';
+  r.innerHTML = `
+    <input class="ex-name" placeholder="Gyakorlat" value="${escapeHtml(ex.name||'')}">
+    <input class="ex-sets" placeholder="S" value="${escapeHtml(ex.sets||'')}">
+    <input class="ex-reps" placeholder="I" value="${escapeHtml(ex.reps||'')}">
+    <input class="ex-rest" placeholder="P" value="${escapeHtml(ex.rest||'')}">
+    <button class="danger btn-x">X</button>
+  `;
+  r.querySelector('.btn-x').onclick = ()=>r.remove();
+  exList.appendChild(r);
+}
+addExerciseBtn.onclick = ()=>addExerciseRow();
+clearExercises.onclick = ()=>exList.innerHTML='';
+
+/* ========= SAVE / NEW PLAN ========= */
+newPlanBtn.onclick = ()=>{
+  editingId = null; planName.value=''; planDesc.value=''; exList.innerHTML=''; detailCard.style.display='none';
+};
+savePlanBtn.onclick = ()=>{
+  const rows = Array.from(document.querySelectorAll('.ex-row'));
+  const exercises = rows.map(r=>({
+    name: r.querySelector('.ex-name').value.trim(),
+    sets: r.querySelector('.ex-sets').value.trim(),
+    reps: r.querySelector('.ex-reps').value.trim(),
+    rest: r.querySelector('.ex-rest').value.trim()
+  })).filter(e=>e.name);
+  const planObj = { id: editingId || uid(), name: planName.value.trim() || 'Név nélküli', desc: planDesc.value.trim(), exercises };
+  if(editingId){ const i = plans.findIndex(x=>x.id===editingId); if(i>=0) plans[i]=planObj; }
+  else plans.push(planObj);
+  saveAll(); renderPlans(); alert('Mentve!');
+  editingId = planObj.id;
+};
+
+/* ========= LOAD INTO EDITOR ========= */
+function loadToEditor(id){
+  const p = plans.find(x=>x.id===id); if(!p) return;
+  editingId = p.id; planName.value = p.name; planDesc.value = p.desc || ''; exList.innerHTML=''; (p.exercises||[]).forEach(e=>addExerciseRow(e));
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ========= DETAIL VIEW ========= */
+function openDetail(id){
+  const p = plans.find(x=>x.id===id); if(!p) return;
+  detailTitle.textContent = p.name; detailDesc.textContent = p.desc || ''; detailExercises.innerHTML='';
+  (p.exercises||[]).forEach(e=>{
+    const d = document.createElement('div'); d.className='diagram';
+    d.innerHTML = `<strong>${escapeHtml(e.name)}</strong><div class="muted-small">S: ${escapeHtml(e.sets)} · I: ${escapeHtml(e.reps)} · P: ${escapeHtml(e.rest)}</div>`;
+    detailExercises.appendChild(d);
+  });
+  detailCard.style.display='block'; window.scrollTo({top:0,behavior:'smooth'});
+}
+backBtn.onclick = ()=>{ detailCard.style.display='none'; };
+
+/* ========= CALORIES ========= */
+function addKcalEntry(v){
+  if(!v || isNaN(v) || v<=0) return;
+  kcalLog.push({ amount: Number(v), date: today() });
+  saveKcal(); renderKcal(); renderKcalChart();
+}
+addKcalBtn.onclick = ()=>{
+  const v = Number(kcalVal.value); if(!v || v<=0){ alert('Adj meg pozitív kcal értéket.'); return; }
+  addKcalEntry(v); kcalVal.value=''; notifyIfNeeded('Kalória rögzítve', `Hozzáadva: ${v} kcal`); 
+};
+function todayKcalTotal(){
+  return kcalLog.filter(x=>x.date===today()).reduce((s,x)=>s+x.amount,0);
+}
+function renderKcal(){
+  kcalToday.textContent = 'Mai összes: ' + todayKcalTotal() + ' kcal';
+}
+
+/* ========= WEIGHT ========= */
+saveWeightBtn.onclick = ()=>{
+  const v = Number(weightVal.value); if(!v || v<=0){ alert('Adj meg értelmes súlyt'); return; }
+  const now = new Date().toLocaleString(); weightLog.push({ value: Number(v), datetime: now }); saveWeight(); renderWeightList(); renderWeightChart(); weightVal.value=''; notifyIfNeeded('Súly rögzítve', `${v} kg rögzítve`);
+};
+function renderWeightList(){
+  weightList.innerHTML = ''; if(weightLog.length===0){ weightList.innerHTML = '<p class="muted-small">Nincs rögzítve még.</p>'; return; }
+  weightLog.slice().reverse().forEach(w=>{
+    const div = document.createElement('div'); div.className='weight-item'; div.textContent = `${w.datetime} — ${w.value} kg`; weightList.appendChild(div);
+  });
+}
+
+/* ========= WEIGHT TIME (NOTIFICATIONS) ========= */
+weightTimeInput.value = weightTime || '';
+saveWeightTimeBtn.onclick = ()=>{
+  weightTime = weightTimeInput.value || ''; saveWeightTime(); alert(weightTime ? ('Beállítva: ' + weightTime) : 'Idő törölve');
+};
+function checkWeightReminder(){
+  if(!weightTime) return;
+  const now = new Date(), hh = String(now.getHours()).padStart(2,'0'), mm = String(now.getMinutes()).padStart(2,'0');
+  if(`${hh}:${mm}` === weightTime){
+    notifyIfNeeded('Súlymérés emlékeztető', 'Itt az idő megmérni a testsúlyodat — rögzítsd az alkalmazásban.');
+  }
+}
+setInterval(checkWeightReminder, 1000*30); // 30s ellenőrzés
+
+/* ========= NOTIFICATIONS (Notification API + Service Worker messaging) ========= */
+let swRegistration = null;
+async function registerSW(){
+  try{
+    // create a blob for service worker script (so everything remains in single file)
+    const swCode = `
+      self.addEventListener('install', e=>{ self.skipWaiting(); });
+      self.addEventListener('activate', e=>{ clients.claim(); });
+      self.addEventListener('message', ev=>{
+        const d = ev.data || {};
+        if(d && d.type === 'notify'){
+          const title = d.title || 'Értesítés'; const body = d.body || '';
+          self.registration.showNotification(title, { body });
+        }
+      });
+      self.addEventListener('notificationclick', function(evt){ evt.notification.close(); evt.waitUntil(clients.openWindow('/')); });
+    `;
+    const blob = new Blob([swCode], {type:'application/javascript'});
+    const url = URL.createObjectURL(blob);
+    const reg = await navigator.serviceWorker.register(url);
+    swRegistration = reg;
+    console.log('SW reg ok', reg);
+  }catch(e){ console.warn('SW reg failed', e); swRegistration = null; }
+}
+if('serviceWorker' in navigator) registerSW();
+
+async function ensurePermission(){
+  if(!('Notification' in window)) return false;
+  if(Notification.permission === 'granted') return true;
+  if(Notification.permission !== 'denied'){
+    const p = await Notification.requestPermission(); return p === 'granted';
+  }
+  return false;
+}
+
+let lastNotifyStamp = '';
+async function notifyIfNeeded(title, body){
+  const allowed = await ensurePermission();
+  const stamp = new Date().toISOString().slice(0,16);
+  if(!allowed){
+    alert(title + '\n' + body);
+    return;
+  }
+  // prefer SW showNotification if registered
+  if(swRegistration && swRegistration.active){
+    // ensure only once per minute for same message
+    if(lastNotifyStamp !== stamp){
+      lastNotifyStamp = stamp;
+      try{ swRegistration.active.postMessage({ type:'notify', title, body }); return; }catch(e){ console.warn(e); }
+    }
+  }
+  // fallback
+  if(lastNotifyStamp !== stamp){
+    lastNotifyStamp = stamp;
+    new Notification(title, { body });
+  }
+}
+
+/* ========= CHARTS ========= */
+let kcalChart=null, weightChart=null;
+function renderKcalChart(){
+  // last 14 days labels
+  const days=14; const labels=[]; const vals=[];
+  for(let i=days-1;i>=0;i--){
+    const d=new Date(); d.setDate(d.getDate()-i);
+    const label=d.toLocaleDateString(); labels.push(label);
+    const total = kcalLog.filter(x=>x.date===label).reduce((s,x)=>s+x.amount,0);
+    vals.push(total);
+  }
+  if(kcalChart) kcalChart.destroy();
+  kcalChart = new Chart(kcalChartCanvas.getContext('2d'), {
+    type:'bar',
+    data:{ labels, datasets:[{ label:'Napi kcal', data:vals, borderColor:'#22ff9a', backgroundColor:'#22ff9a33' }] },
+    options:{ responsive:true, maintainAspectRatio:false }
+  });
+}
+
+function renderWeightChart(){
+  if(weightLog.length===0){ if(weightChart){ weightChart.destroy(); weightChart=null;} return; }
+  const labels = weightLog.map(x=>x.datetime);
+  const data = weightLog.map(x=>x.value);
+  if(weightChart) weightChart.destroy();
+  weightChart = new Chart(weightChartCanvas.getContext('2d'), {
+    type:'line',
+    data:{ labels, datasets:[{ label:'Testsúly (kg)', data, borderColor:'#4aa3ff' }] },
+    options:{ responsive:true, maintainAspectRatio:false }
+  });
+}
+
+/* ========= CSV EXPORT ========= */
+function exportCSV(rows, filename){
+  const csv = rows.map(r=> r.map(v=> `"${String(v).replaceAll('"','""')}"`).join(',') ).join('\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download = filename; a.click(); URL.revokeObjectURL(url);
+}
+document.getElementById('exportKcalCSV').onclick = ()=>{
+  // group by date
+  const grouped = {};
+  kcalLog.forEach(x=> grouped[x.date] = (grouped[x.date]||0) + Number(x.amount));
+  const rows = [['Dátum','kcal']]; Object.keys(grouped).forEach(d=> rows.push([d, grouped[d]]));
+  exportCSV(rows, 'kcal_log.csv');
+};
+document.getElementById('exportWeightCSV').onclick = ()=>{
+  const rows = [['Datetime','kg']]; weightLog.forEach(w=> rows.push([w.datetime, w.value]));
+  exportCSV(rows, 'weight_log.csv');
+};
+
+/* ========= PDF EXPORT (jsPDF) ========= */
+const { jsPDF } = window.jspdf;
+function exportPlanToPDF(plan){
+  const doc = new jsPDF();
+  doc.setFontSize(16); doc.text(plan.name || 'Edzésterv', 14, 20);
+  doc.setFontSize(11); doc.text(plan.desc || '', 14, 30);
+  let y = 40;
+  (plan.exercises || []).forEach((ex, i)=>{
+    if(y>270){ doc.addPage(); y=20; }
+    doc.text(`${i+1}. ${ex.name} — S:${ex.sets} I:${ex.reps} P:${ex.rest}`, 14, y);
+    y+=8;
+  });
+  doc.save((plan.name||'plan') + '.pdf');
+}
+exportPlanPDFBtn.onclick = ()=>{
+  const plan = { name: planName.value, desc: planDesc.value, exercises: Array.from(document.querySelectorAll('.ex-row')).map(r=>({
+    name: r.querySelector('.ex-name').value, sets: r.querySelector('.ex-sets').value, reps: r.querySelector('.ex-reps').value, rest: r.querySelector('.ex-rest').value
+  }))};
+  exportPlanToPDF(plan);
+};
+detailExportPDF.onclick = ()=>{
+  const title = detailTitle.textContent;
+  const desc = detailDesc.textContent;
+  const exs = Array.from(detailExercises.querySelectorAll('.diagram')).map(d=>{
+    return { name: d.querySelector('strong').textContent, sets:'', reps:'', rest:'' };
+  });
+  exportPlanToPDF({ name:title, desc, exercises: exs });
+};
+
+/* ========= EXPORT / IMPORT JSON (FELHŐ SZINKRON HÉLYETT) ========= */
+exportAllJSONBtn.onclick = ()=>{
+  const obj = { plans, kcalLog, weightLog, weightTime };
+  const blob = new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download = 'workout_backup.json'; a.click(); URL.revokeObjectURL(url);
+};
+importFileInput.onchange = (ev)=>{
+  const f = ev.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ()=> {
+    try{
+      const obj = JSON.parse(reader.result);
+      if(obj.plans) plans = obj.plans;
+      if(obj.kcalLog) kcalLog = obj.kcalLog;
+      if(obj.weightLog) weightLog = obj.weightLog;
+      if(obj.weightTime) { weightTime = obj.weightTime; weightTimeInput.value = weightTime; saveWeightTime(); }
+      saveAll(); saveKcal(); saveWeight(); renderAll();
+      alert('Import kész.');
+    }catch(e){ alert('Hiba az importálás során: ' + e.message); }
+  };
+  reader.readAsText(f);
+};
+
+/* ========= CLEAR ALL ========= */
+clearAllBtn.onclick = ()=>{
+  if(!confirm('Ez minden adatot töröl a böngészőből. Folytatod?')) return;
+  plans = []; kcalLog = []; weightLog = []; weightTime = ''; saveAll(); saveKcal(); saveWeight(); saveWeightTime(); renderAll();
+};
+
+/* ========= INSTALL PWA HANDLER (beforeinstallprompt) ========= */
+let deferredPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  installBtn.style.display = 'inline-block';
+});
+installBtn.onclick = async ()=>{
+  if(!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const choice = await deferredPrompt.userChoice;
+  if(choice.outcome === 'accepted'){ alert('Telepítés elfogadva'); } else { alert('Telepítés elutasítva'); }
+  deferredPrompt = null; installBtn.style.display='none';
+};
+
+/* ========= SERVICE WORKER REGISTERED EARLIER ON LOAD (kept in variable swRegistration) ========= */
+/* Already attempted registration at top of file */
+
+/* ========= RENDER ALL ========= */
+function renderAll(){
+  renderPlans(); renderKcal(); renderKcalChart(); renderWeightList(); renderWeightChart(); renderWeightTimeIndicator();
+}
+function renderWeightTimeIndicator(){ document.getElementById('weightTime').value = weightTime || ''; }
+renderAll();
+
+/* ========= INITIAL LOAD MISC ========= */
+function initFromLocal() {
+  try{
+    plans = JSON.parse(localStorage.getItem(KEY_PLANS) || '[]');
+    kcalLog = JSON.parse(localStorage.getItem(KEY_KCAL) || '[]');
+    weightLog = JSON.parse(localStorage.getItem(KEY_WEIGHT) || '[]');
+    weightTime = localStorage.getItem(KEY_WTIME) || '';
+  }catch(e){}
+}
+initFromLocal();
+renderAll();
+
+/* ========= MISC: Export plan-specific PDF from detail or from editor implemented above ========= */
+
+/* ========= LOAD saved theme button label========= */
+document.getElementById('themeToggle').textContent = 'Téma: ' + (document.documentElement.getAttribute('data-theme')==='dark' ? 'Sötét' : 'Világos');
+
+/* ========= PERIODIC UI REFRESH ========= */
+setInterval(()=>{ renderKcal(); renderKcalChart(); }, 1000*60); // percenként frissít
+</script>
+</body>
+</html>
